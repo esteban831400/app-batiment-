@@ -39,8 +39,17 @@ export function DualProgress({ physical, budget, className, compact }: { physica
         </div>
       </div>
       <p className={cn("text-xs font-medium num", gapText)}>
-        Écart {gap > 0 ? "+" : ""}
-        {Math.round(gap * 100)} pts {status === "danger" ? "· dérive budgétaire" : status === "warning" ? "· à surveiller" : "· sous contrôle"}
+        {compact ? (
+          <>
+            {Math.round(physical * 100)} % · budget {Math.round(budget * 100)} % ({gap > 0 ? "+" : ""}
+            {Math.round(gap * 100)} pts)
+          </>
+        ) : (
+          <>
+            Écart {gap > 0 ? "+" : ""}
+            {Math.round(gap * 100)} pts {status === "danger" ? "· dérive budgétaire" : status === "warning" ? "· à surveiller" : "· sous contrôle"}
+          </>
+        )}
       </p>
     </div>
   );

@@ -25,7 +25,7 @@ export const companies = pgTable("companies", {
   decennialInsurer: text("decennial_insurer"),
   decennialPolicy: text("decennial_policy"),
   logoUrl: text("logo_url"),
-  ...auditColumns,
+  ...auditColumns(),
 });
 
 /** Profil applicatif — `id` = auth.users.id. */
@@ -43,8 +43,8 @@ export const users = pgTable(
     clientId: uuid("client_id"),
     subcontractorId: uuid("subcontractor_id"),
     isActive: boolean("is_active").notNull().default(true),
-    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
-    ...auditColumns,
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true, mode: "string" }),
+    ...auditColumns(),
   },
   (t) => [uniqueIndex("users_company_email_idx").on(t.companyId, t.email), index("users_company_idx").on(t.companyId)],
 );
@@ -62,7 +62,7 @@ export const userRoles = pgTable(
     role: roleCode("role").notNull().references(() => roles.code),
     companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
     isPrimary: boolean("is_primary").notNull().default(true),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.role] })],
 );
@@ -76,7 +76,7 @@ export const settings = pgTable(
     userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
     key: text("key").notNull(),
     value: jsonb("value").notNull(),
-    ...auditColumns,
+    ...auditColumns(),
   },
   (t) => [uniqueIndex("settings_scope_key_idx").on(t.companyId, t.userId, t.key)],
 );
@@ -89,9 +89,11 @@ export const activityLog = pgTable(
     actorId: uuid("actor_id"),
     entityTable: text("entity_table").notNull(),
     entityId: uuid("entity_id"),
+    projectId: uuid("project_id"),
+    summary: text("summary"),
     action: text("action").notNull(), // insert | update | delete | custom
     diff: jsonb("diff"),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).notNull().defaultNow(),
   },
   (t) => [index("activity_company_created_idx").on(t.companyId, t.createdAt), index("activity_entity_idx").on(t.entityTable, t.entityId)],
 );

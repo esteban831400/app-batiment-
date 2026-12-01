@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Building2, FileText, HardHat, LogOut, Palette, Plus, Search, Sun, UserRound, type LucideIcon } from "lucide-react";
-import { SEARCH_INDEX, type SearchKind } from "@/lib/demo/search-index";
+import type { SearchEntry, SearchKind } from "@/lib/search/types";
+import { getSearchIndex } from "@/app/(app)/search-actions";
 import { canAccess } from "@/lib/auth/permissions";
 import type { Role } from "@/lib/auth/roles";
 import { NAVIGATION } from "@/lib/nav/navigation";
@@ -32,7 +33,15 @@ const groupCls = "[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pb-1 [&
 
 export function CommandPaletteProvider({ role, children }: { role: Role; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [index, setIndex] = useState<SearchEntry[] | null>(null);
   const router = useRouter();
+
+  useEffect(() => {
+    if (!open || index) return;
+    getSearchIndex()
+      .then(setIndex)
+      .catch(() => setIndex([]));
+  }, [open, index]);
   const { sunMode, setSunMode } = usePreferences();
 
   useEffect(() => {
@@ -55,7 +64,7 @@ export function CommandPaletteProvider({ role, children }: { role: Role; childre
   );
 
   const nav = NAVIGATION.filter((n) => canAccess(role, n.key));
-  const entries = SEARCH_INDEX.filter((e) => canAccess(role, KIND_META[e.kind].module));
+  const entries = (index ?? []).filter((e) => canAccess(role, KIND_META[e.kind].module));
   const kinds = (Object.keys(KIND_META) as SearchKind[]).filter((k) => entries.some((e) => e.kind === k));
 
   return (
@@ -80,6 +89,7 @@ export function CommandPaletteProvider({ role, children }: { role: Role; childre
                 <kbd className="rounded-md border border-ink/10 bg-white/70 px-1.5 py-0.5 text-[11px] font-medium text-ink-2">Échap</kbd>
               </div>
               <Command.List className="max-h-[60vh] overflow-y-auto p-2">
+                {index === null && <Command.Loading><p className="px-3 py-3 text-sm text-ink-2">Chargement de l&apos;index…</p></Command.Loading>}
                 <Command.Empty className="px-3 py-10 text-center text-sm text-ink-2">Aucun résultat.</Command.Empty>
 
                 {kinds.map((k) => {

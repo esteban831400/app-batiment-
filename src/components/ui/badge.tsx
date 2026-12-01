@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 /** Pastilles vitrées teintées : fond couleur à 14 % + texte couleur foncée. */
 export const badgeVariants = cva(
-  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium backdrop-blur-sm [&_svg]:size-3",
+  "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium backdrop-blur-sm [&_svg]:size-3",
   {
     variants: {
       tone: {

@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import {
@@ -28,7 +28,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Logo } from "@/components/brand/logo";
-import { DEMO_NOTIFICATIONS } from "@/lib/demo/notifications";
+import { getNotifications, type NotificationItem } from "@/app/(app)/notification-actions";
 import { PERIODS, type Period } from "@/lib/preferences/shared";
 import { cn } from "@/lib/utils";
 import { logout } from "@/app/(auth)/login/actions";
@@ -78,7 +78,14 @@ const NOTIF_DOT = { danger: "bg-danger", warning: "bg-warning", primary: "bg-pri
 
 function Notifications() {
   const [read, setRead] = useState<Set<string>>(new Set());
-  const unread = DEMO_NOTIFICATIONS.filter((n) => !read.has(n.id)).length;
+  const [items, setItems] = useState<NotificationItem[] | null>(null);
+  useEffect(() => {
+    getNotifications()
+      .then(setItems)
+      .catch(() => setItems([]));
+  }, []);
+  const list = items ?? [];
+  const unread = list.filter((n) => !read.has(n.id)).length;
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -97,13 +104,15 @@ function Notifications() {
           <button
             type="button"
             className="text-xs font-medium text-primary hover:underline"
-            onClick={() => setRead(new Set(DEMO_NOTIFICATIONS.map((n) => n.id)))}
+            onClick={() => setRead(new Set(list.map((n) => n.id)))}
           >
             Tout marquer comme lu
           </button>
         </div>
         <ul className="max-h-96 overflow-y-auto p-1.5">
-          {DEMO_NOTIFICATIONS.map((n) => (
+          {items === null && <li className="p-4 text-sm text-ink-2">Chargement…</li>}
+          {items !== null && list.length === 0 && <li className="p-4 text-sm text-ink-2">Aucune notification — tout est sous contrôle.</li>}
+          {list.map((n) => (
             <li key={n.id}>
               <Link
                 href={n.href}
@@ -114,9 +123,6 @@ function Notifications() {
                 <span className="min-w-0">
                   <span className={cn("block text-sm", read.has(n.id) ? "text-ink-2" : "font-semibold text-ink")}>{n.title}</span>
                   <span className="block text-xs text-ink-2">{n.body}</span>
-                  <span className="mt-0.5 block text-[11px] text-ink-3-aa">
-                    il y a {n.minutesAgo < 60 ? `${n.minutesAgo} min` : `${Math.round(n.minutesAgo / 60)} h`}
-                  </span>
                 </span>
               </Link>
             </li>

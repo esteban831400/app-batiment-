@@ -68,6 +68,8 @@ export const ACTIONS = {
   "automation.edit": ["dirigeant", "admin_compta"],
   "subcontractor.upload": ["sous_traitant", "admin_compta", "conducteur"],
   "settings.company": ["dirigeant"],
+  "project.create": ["dirigeant", "conducteur", "admin_compta"],
+  "project.edit": ["dirigeant", "conducteur"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type ActionKey = keyof typeof ACTIONS;

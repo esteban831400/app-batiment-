@@ -28,8 +28,9 @@ import { requireUser } from "@/lib/auth/session";
 import { canAccess, MODULES, type ModuleKey } from "@/lib/auth/permissions";
 import { ROLE_LABELS } from "@/lib/auth/roles";
 import { NAVIGATION, navItem } from "@/lib/nav/navigation";
-import { PREVIEW_ALERTS, PREVIEW_KPIS as K, PREVIEW_PROJECTS } from "@/lib/demo/dashboard-preview";
-import { variation } from "@/lib/utils";
+import { getExecutiveOverview } from "@/lib/data/dashboard";
+import { listProjects } from "@/lib/data/projects";
+import { cn, variation } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Tableau de bord" };
 
@@ -48,6 +49,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const today = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Paris" }).format(new Date());
   const showFinance = canAccess(user.role, "facturation") && user.role !== "client";
   const shortcuts = NAVIGATION.filter((n) => n.key !== "dashboard" && canAccess(user.role, n.key)).slice(0, 6);
+  const overview = showFinance ? await getExecutiveOverview() : null;
+  const K = overview?.kpis;
+  const myProjects = !showFinance && canAccess(user.role, "chantiers")
+    ? (await listProjects()).filter((p) => ["en_cours", "preparation", "reception", "levee_reserves"].includes(p.status)).slice(0, 3)
+    : [];
+  const watch = overview?.watch ?? myProjects;
 
   return (
     <>
@@ -82,26 +89,26 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </Card>
       )}
 
-      {showFinance && (
+      {K && (
         <section aria-label="Indicateurs clés" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <KpiCard label="CA facturé du mois" value={K.caFactureMois.value} format="eurCompact" icon={Receipt} tone="primary" delta={variation(K.caFactureMois.value, K.caFactureMois.prev)} trend={K.caFactureMois.trend} />
-          <KpiCard label="Carnet de commandes" value={K.carnetCommandes.value} format="eurCompact" icon={BriefcaseBusiness} tone="accent" delta={variation(K.carnetCommandes.value, K.carnetCommandes.prev)} trend={K.carnetCommandes.trend} />
-          <KpiCard label="Marge brute globale" value={K.margeBrute.value} format="percent" icon={Gauge} tone="success" delta={variation(K.margeBrute.value, K.margeBrute.prev)} trend={K.margeBrute.trend} />
-          <KpiCard label="Trésorerie prév. J+30" value={K.tresoJ30.value} format="eurCompact" icon={Wallet} tone="primary" delta={variation(K.tresoJ30.value, K.tresoJ30.prev)} trend={K.tresoJ30.trend} />
-          <KpiCard label="Encours clients" value={K.encoursClients.value} format="eurCompact" icon={Banknote} tone="warning" invertDelta delta={variation(K.encoursClients.value, K.encoursClients.prev)} trend={K.encoursClients.trend} />
-          <KpiCard label="Retards de paiement" value={K.retardsPaiement.value} format="eurCompact" icon={Clock} tone="danger" invertDelta delta={variation(K.retardsPaiement.value, K.retardsPaiement.prev)} trend={K.retardsPaiement.trend} />
-          <KpiCard label="Chantiers actifs" value={K.chantiersActifs.value} format="number" icon={Building2} tone="accent" delta={variation(K.chantiersActifs.value, K.chantiersActifs.prev)} trend={K.chantiersActifs.trend} />
-          <KpiCard label="Occupation des équipes" value={K.occupation.value} format="percent" icon={Users} tone="success" delta={variation(K.occupation.value, K.occupation.prev)} trend={K.occupation.trend} />
+          <KpiCard label={`CA facturé — ${K.caMonthLabel}`} value={K.caMonth} format="eurCompact" icon={Receipt} tone="primary" delta={variation(K.caMonth, K.caPrev)} trend={K.caTrend} hint="vs mois précédent" />
+          <KpiCard label="Carnet de commandes" value={K.carnet} format="eurCompact" icon={BriefcaseBusiness} tone="accent" hint="Reste à facturer sur marchés signés" />
+          <KpiCard label="Marge brute projetée" value={K.margin} format="percent" icon={Gauge} tone={K.margin < 0.08 ? "danger" : K.margin <= 0.15 ? "warning" : "success"} hint="Pondérée par montant, chantiers démarrés" />
+          <KpiCard label="Flux de trésorerie J+30" value={K.cashFlow30} format="eurCompact" icon={Wallet} tone={K.cashFlow30 < 0 ? "danger" : "primary"} hint={`+${Math.round(K.inflow30 / 1000)} k€ / −${Math.round(K.outflow30 / 1000)} k€ attendus`} />
+          <KpiCard label="Encours clients" value={K.encours} format="eurCompact" icon={Banknote} tone="warning" hint="Factures émises non soldées (TTC)" />
+          <KpiCard label="Retards de paiement" value={K.lateAmount} format="eurCompact" icon={Clock} tone="danger" hint={`${K.lateCount} facture(s) échue(s)`} />
+          <KpiCard label="Chantiers actifs" value={K.activeCount} format="number" icon={Building2} tone="accent" hint="Préparation → levée de réserves" />
+          <KpiCard label="Occupation des équipes" value={K.occupation} format="percent" icon={Users} tone="success" hint="Heures pointées / capacité (7 j)" />
         </section>
       )}
 
       <div className="mt-5 grid gap-4 xl:grid-cols-[1.4fr_1fr]">
-        {user.role !== "sous_traitant" && user.role !== "ouvrier" ? (
+        {watch.length > 0 ? (
           <Card>
             <CardHeader>
               <div>
-                <CardTitle>Chantiers à surveiller</CardTitle>
-                <CardDescription>Avancement physique vs budget consommé</CardDescription>
+                <CardTitle>{showFinance ? "Chantiers à surveiller" : user.role === "client" ? "Votre chantier" : "Vos chantiers"}</CardTitle>
+                <CardDescription>{showFinance ? "Avancement physique vs budget consommé" : "Avancement des travaux"}</CardDescription>
               </div>
               <Button variant="ghost" size="sm" asChild>
                 <Link href="/chantiers">
@@ -110,17 +117,24 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               </Button>
             </CardHeader>
             <CardContent className="grid gap-3">
-              {(user.role === "client" ? PREVIEW_PROJECTS.filter((p) => p.name === "Villa Lemoine") : PREVIEW_PROJECTS).map((p) => (
-                <div key={p.name} className="grid items-center gap-4 rounded-[16px] border border-white/70 bg-white/45 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+              {watch.map((p) => (
+                <Link key={p.id} href={`/chantiers/${p.id}`} className="glass-hover grid items-center gap-4 rounded-[16px] border border-white/70 bg-white/45 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
                   <div className="flex min-w-0 items-center gap-3">
-                    {user.role !== "client" && <MarginGauge margin={p.margin} size={72} label="marge" />}
+                    {showFinance && <MarginGauge margin={p.projectedMargin} size={72} label="marge" />}
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-ink">{p.name}</p>
-                      <p className="truncate text-xs text-ink-2">{p.city}</p>
+                      <p className="truncate text-xs text-ink-2">{p.city}{showFinance && p.healthReasons[0] ? ` · ${p.healthReasons[0]}` : ""}</p>
                     </div>
                   </div>
-                  <DualProgress physical={p.physical} budget={p.budget} />
-                </div>
+                  {showFinance ? (
+                    <DualProgress physical={p.physicalProgress} budget={p.budgetConsumed} />
+                  ) : (
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-xs"><span className="text-ink-2">Avancement</span><span className="num font-semibold">{Math.round(p.physicalProgress * 100)} %</span></div>
+                      <div className="h-2 overflow-hidden rounded-full bg-ink/[0.07]"><div className="bg-gradient-primary h-full rounded-full" style={{ width: `${p.physicalProgress * 100}%` }} /></div>
+                    </div>
+                  )}
+                </Link>
               ))}
             </CardContent>
           </Card>
@@ -146,7 +160,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
           </Card>
         )}
 
-        {showFinance ? (
+        {overview ? (
           <Card>
             <CardHeader>
               <div>
@@ -155,19 +169,22 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 </CardTitle>
                 <CardDescription>Les 3 sujets les plus urgents</CardDescription>
               </div>
-              <Badge tone="danger">{PREVIEW_ALERTS.length}</Badge>
+              <Badge tone="danger">{overview.alerts.length}</Badge>
             </CardHeader>
             <CardContent>
               <ul className="space-y-2.5">
-                {PREVIEW_ALERTS.map((a) => (
-                  <li key={a.title} className="flex items-start gap-3 rounded-[14px] border border-white/70 bg-white/50 p-3">
-                    <span className={a.tone === "danger" ? "mt-1.5 size-2 shrink-0 rounded-full bg-danger" : "mt-1.5 size-2 shrink-0 rounded-full bg-warning"} aria-hidden />
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-ink">{a.title}</p>
-                      <p className="text-xs text-ink-2">{a.detail}</p>
-                    </div>
+                {overview.alerts.slice(0, 3).map((a) => (
+                  <li key={a.id}>
+                    <Link href={a.href} className="flex items-start gap-3 rounded-[14px] border border-white/70 bg-white/50 p-3 transition-colors hover:bg-white/80">
+                      <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", a.tone === "danger" ? "bg-danger" : "bg-warning")} aria-hidden />
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-ink">{a.title}</p>
+                        <p className="truncate text-xs text-ink-2">{a.detail}</p>
+                      </div>
+                    </Link>
                   </li>
                 ))}
+                {overview.alerts.length > 3 && <li className="px-1 text-xs text-ink-2">+ {overview.alerts.length - 3} autre(s) alerte(s) — centre d&apos;alertes complet en phase 3.</li>}
               </ul>
             </CardContent>
           </Card>
